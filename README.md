@@ -2,14 +2,38 @@
 
 Fast, deterministic code-to-doc drift checker for any git repository. Only two crates (`serde`, `serde_json`), zero API keys, runs in milliseconds.
 
+## Install
+From GitHub:
+```bash
+cargo install --git https://github.com/jgoonpkg/repodrift.git
+```
+
+From a local clone:
+```bash
+cargo install --path .
+```
+
+## Usage
+```bash
+# Audit the current repo
+repodrift
+
+# Audit any repo path
+repodrift /path/to/any/repo
+
+# Machine-readable JSON output
+repodrift --json
+```
+
+Exits `1` when errors (missing paths or version mismatches) are found; warnings (`tag_behind_head`) exit `0`.
+
 ## What it checks
 - **Missing paths:** Scans README, contributing, architecture, and docs markdown files (skipping fenced code blocks) and verifies backticked relative paths and filenames exist in the repo.
 - **Version / tag drift:** Compares `Cargo.toml` against an app Info.plist when both exist, and warns when the matching `v<version>` git tag is behind `HEAD`.
 
-## Usage
-```bash
-cargo run -- .
-cargo run -- /path/to/any/repo --json
+## GitHub Actions (optional)
+```yaml
+- uses: dtolnay/rust-toolchain@stable
+- run: cargo install --git https://github.com/jgoonpkg/repodrift.git
+- run: repodrift
 ```
-
-Exits `1` when errors (missing paths or version mismatches) are found; warnings (`tag_behind_head`) exit `0`.
