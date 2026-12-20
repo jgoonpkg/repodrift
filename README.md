@@ -3,8 +3,8 @@
 Fast, deterministic code-to-doc drift checker for any git repository. Only two crates (`serde`, `serde_json`), zero API keys, runs in milliseconds.
 
 ## What it checks
-- **Missing paths:** Scans `README.md`, `CONTRIBUTING.md`, `ARCHITECTURE.md`, and `docs/**/*.md` (skipping fenced code blocks) and verifies backticked relative paths and filenames exist in the repo.
-- **Version / tag drift:** Compares `Cargo.toml` against `assets/Info.plist` when both exist, and warns when the matching `v<version>` git tag is behind `HEAD`.
+- **Missing paths:** Scans README, contributing, architecture, and docs markdown files (skipping fenced code blocks) and verifies backticked relative paths and filenames exist in the repo.
+- **Version / tag drift:** Compares `Cargo.toml` against an app Info.plist when both exist, and warns when the matching `v<version>` git tag is behind `HEAD`.
 
 ## Usage
 ```bash
