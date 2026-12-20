@@ -331,6 +331,17 @@ fn normalize_path_candidate(raw: &str) -> Option<String> {
             | "cpp"
             | "hpp"
             | "metal"
+            | "cs"
+            | "gd"
+            | "tscn"
+            | "tres"
+            | "prefab"
+            | "unity"
+            | "wgsl"
+            | "glsl"
+            | "hlsl"
+            | "shader"
+            | "lua"
     ) {
         Some(no_line.to_string())
     } else {
@@ -473,6 +484,18 @@ mod tests {
         assert_eq!(normalize_path_candidate("--audit"), None);
         assert_eq!(normalize_path_candidate("llama.cpp"), None);
         assert_eq!(normalize_path_candidate("node.js"), None);
+        assert_eq!(
+            normalize_path_candidate("player.gd"),
+            Some("player.gd".to_string())
+        );
+        assert_eq!(
+            normalize_path_candidate("main.tscn"),
+            Some("main.tscn".to_string())
+        );
+        assert_eq!(
+            normalize_path_candidate("water.wgsl"),
+            Some("water.wgsl".to_string())
+        );
     }
 
     #[test]
