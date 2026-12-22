@@ -1,0 +1,21 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  security:
+    uses: jgoonpkg/ci-templates/.github/workflows/security.yml@v1
+
+  rust:
+    needs: security
+    uses: jgoonpkg/ci-templates/.github/workflows/rust.yml@v1
+    with:
+      release-binary: true
+    permissions:
+      contents: write
