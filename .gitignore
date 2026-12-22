@@ -1,1 +1,5 @@
 /target
+
+# CI output
+/ci-dist
+graphify-out/
