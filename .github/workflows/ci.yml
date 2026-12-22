@@ -10,11 +10,11 @@ permissions:
 
 jobs:
   security:
-    uses: jgoonpkg/ci-templates/.github/workflows/security.yml@v1
+    uses: jgoonpkg/ci-templates/.github/workflows/security.yml@b61a31f8ebab2dc633c9399b3fdfa4d659898843 # main
 
   rust:
     needs: security
-    uses: jgoonpkg/ci-templates/.github/workflows/rust.yml@v1
+    uses: jgoonpkg/ci-templates/.github/workflows/rust.yml@b61a31f8ebab2dc633c9399b3fdfa4d659898843 # main
     with:
       release-binary: true
     permissions:
