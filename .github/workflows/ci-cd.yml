@@ -1,0 +1,126 @@
+name: CI/CD
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Repository variables (all optional):
+#   CI_OS     JSON list of runners to test on, e.g. ["ubuntu-latest","macos-latest"]
+#   BUILD_OS  runner that builds and deploys, e.g. macos-latest
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(vars.CI_OS || '["ubuntu-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/toolchain
+      - run: bash ci/run.sh lint
+      - run: bash ci/run.sh test
+
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Committed secrets
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --no-banner
+      - name: Vulnerable dependencies
+        run: |
+          code=0
+          docker run --rm -v "$PWD:/src" ghcr.io/google/osv-scanner:v2.8.1 scan source -r /src || code=$?
+          # 128 means the project has no dependency files to scan.
+          [ "$code" -eq 0 ] || [ "$code" -eq 128 ] || exit "$code"
+
+  build:
+    needs: [test, security]
+    runs-on: ${{ vars.BUILD_OS || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    outputs:
+      deployable: ${{ steps.deployable.outputs.yes }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/toolchain
+      - run: bash ci/run.sh build
+      - name: Checksums
+        run: cd ci-dist && find . -type f ! -name SHA256SUMS -exec shasum -a 256 {} + > SHA256SUMS
+      - id: deployable
+        run: if [ -f scripts/deploy.sh ]; then echo yes=true >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ci-dist
+          path: ci-dist/
+          if-no-files-found: error
+
+  # Every merge to main goes to staging.
+  staging:
+    needs: build
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.deployable == 'true'
+    runs-on: ${{ vars.BUILD_OS || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    environment: staging
+    concurrency: deploy-staging
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: ci-dist
+          path: ci-dist
+      - run: cd ci-dist && shasum -a 256 -c SHA256SUMS
+      - run: bash scripts/deploy.sh staging
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+
+  # A version tag on main becomes a GitHub release.
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Refuse tags that are not on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: actions/download-artifact@v8
+        with:
+          name: ci-dist
+          path: ci-dist
+      - run: gh release create "$GITHUB_REF_NAME" ci-dist/* --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # Production waits for approval if the environment requires reviewers.
+  production:
+    needs: [build, release]
+    if: needs.build.outputs.deployable == 'true'
+    runs-on: ${{ vars.BUILD_OS || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    environment: production
+    concurrency: deploy-production
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: ci-dist
+          path: ci-dist
+      - run: cd ci-dist && shasum -a 256 -c SHA256SUMS
+      - run: bash scripts/deploy.sh production
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
