@@ -6,7 +6,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "-h" || a == "--help") {
         println!("Usage: repodrift [path] [--json]");
-        println!("Checks markdown docs for missing backticked file paths and version/tag drift.");
+        println!("Checks markdown docs for missing backticked file paths, version/tag drift and unpinned workflow actions.");
         return;
     }
 
