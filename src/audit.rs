@@ -51,7 +51,9 @@ impl AuditReport {
             self.repo, self.docs_scanned, self.paths_checked
         ));
         if self.findings.is_empty() && self.docs_scanned == 0 {
-            out.push_str("  No docs found, so no doc paths were checked. No version/pin drift found.\n");
+            out.push_str(
+                "  No docs found, so no doc paths were checked. No version/pin drift found.\n",
+            );
             return out;
         }
         if self.findings.is_empty() {
@@ -518,7 +520,10 @@ mod tests {
         );
         assert_eq!(normalize_path_candidate("http://127.0.0.1:8080/v1"), None);
         assert_eq!(normalize_path_candidate("/Users/admin/local-ai"), None);
-        assert_eq!(normalize_path_candidate("~/.config/local-ai/stack.json"), None);
+        assert_eq!(
+            normalize_path_candidate("~/.config/local-ai/stack.json"),
+            None
+        );
         assert_eq!(normalize_path_candidate("v1/chat/completions"), None);
         assert_eq!(normalize_path_candidate("text/markdown"), None);
         assert_eq!(normalize_path_candidate("cargo test --lib"), None);
@@ -576,10 +581,7 @@ mod tests {
 
     #[test]
     fn test_audit_detects_missing_path_and_version_mismatch() {
-        let dir = std::env::temp_dir().join(format!(
-            "km_audit_test_{}",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("km_audit_test_{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("src")).unwrap();
         fs::create_dir_all(dir.join("assets")).unwrap();
