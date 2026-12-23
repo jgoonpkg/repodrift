@@ -25,7 +25,7 @@ repodrift /path/to/any/repo
 repodrift --json
 ```
 
-Exits `1` when errors (missing paths or version mismatches) are found; warnings (`tag_behind_head`, `unpinned_action`) exit `0`.
+Exits `1` when errors (missing paths or version mismatches) are found; warnings (`tag_behind_head`, `unpinned_action`) exit `0`. A path that is not a directory exits `2`.
 
 ## What it checks
 - **Missing paths:** Scans README, contributing, architecture, and docs markdown files (skipping fenced code blocks) and verifies backticked relative paths and filenames exist in the repo.

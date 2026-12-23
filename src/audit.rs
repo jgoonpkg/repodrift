@@ -50,6 +50,10 @@ impl AuditReport {
             "Audit: {} ({} docs scanned, {} path refs checked)\n",
             self.repo, self.docs_scanned, self.paths_checked
         ));
+        if self.findings.is_empty() && self.docs_scanned == 0 {
+            out.push_str("  No docs found, so no doc paths were checked. No version/pin drift found.\n");
+            return out;
+        }
         if self.findings.is_empty() {
             out.push_str("  OK — no doc/path/version/pin drift detected.\n");
             return out;
@@ -549,6 +553,17 @@ mod tests {
         let lines: Vec<usize> = report.findings.iter().map(|f| f.line).collect();
         assert_eq!(lines, [2, 5]);
         assert_eq!(report.error_count(), 0);
+    }
+
+    #[test]
+    fn test_no_docs_is_not_reported_ok() {
+        let report = AuditReport {
+            repo: String::new(),
+            docs_scanned: 0,
+            paths_checked: 0,
+            findings: Vec::new(),
+        };
+        assert!(!report.format_text().contains("OK"));
     }
 
     #[test]
