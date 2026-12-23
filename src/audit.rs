@@ -51,7 +51,7 @@ impl AuditReport {
             self.repo, self.docs_scanned, self.paths_checked
         ));
         if self.findings.is_empty() {
-            out.push_str("  OK — no doc/path/version drift detected.\n");
+            out.push_str("  OK — no doc/path/version/pin drift detected.\n");
             return out;
         }
         for f in &self.findings {
@@ -149,6 +149,7 @@ pub fn run_audit(repo_root: &Path) -> AuditReport {
     }
 
     check_versions_and_tags(&root, &mut findings);
+    check_workflow_pins(&root, &mut findings);
 
     AuditReport {
         repo: root.to_string_lossy().to_string(),
@@ -391,6 +392,53 @@ fn check_versions_and_tags(root: &Path, findings: &mut Vec<AuditFinding>) {
     }
 }
 
+fn check_workflow_pins(root: &Path, findings: &mut Vec<AuditFinding>) {
+    let Ok(entries) = fs::read_dir(root.join(".github/workflows")) else {
+        return;
+    };
+    let mut files: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| matches!(p.extension().and_then(|e| e.to_str()), Some("yml" | "yaml")))
+        .collect();
+    files.sort();
+
+    for path in files {
+        let Ok(content) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let rel = path.strip_prefix(root).unwrap_or(&path).to_string_lossy();
+        for (idx, line) in content.lines().enumerate() {
+            let t = line.trim_start();
+            let t = t.strip_prefix("- ").map_or(t, str::trim_start);
+            let Some(value) = t.strip_prefix("uses:") else {
+                continue;
+            };
+            let value = value.split(" #").next().unwrap_or("");
+            let value = value.trim().trim_matches(['"', '\'']);
+            if value.is_empty() || value.starts_with("./") || is_pinned(value) {
+                continue;
+            }
+            findings.push(AuditFinding {
+                severity: Severity::Warning,
+                kind: "unpinned_action".to_string(),
+                file: rel.to_string(),
+                line: idx + 1,
+                reference: value.to_string(),
+                message: format!("`{value}` is not pinned to a commit SHA or image digest"),
+            });
+        }
+    }
+}
+
+fn is_pinned(uses: &str) -> bool {
+    if uses.starts_with("docker://") {
+        return uses.contains("@sha256:");
+    }
+    uses.rsplit_once('@')
+        .is_some_and(|(_, r)| r.len() == 40 && r.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
 fn read_cargo_version(path: &Path) -> Option<(String, usize)> {
     let content = fs::read_to_string(path).ok()?;
     let mut in_package = false;
@@ -473,6 +521,34 @@ mod tests {
         assert_eq!(normalize_path_candidate("--audit"), None);
         assert_eq!(normalize_path_candidate("llama.cpp"), None);
         assert_eq!(normalize_path_candidate("node.js"), None);
+    }
+
+    #[test]
+    fn test_workflow_pins() {
+        let dir = std::env::temp_dir().join(format!("repodrift_pins_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join(".github/workflows")).unwrap();
+        let sha = "3d3c42e5aac5ba805825da76410c181273ba90b1";
+        fs::write(
+            dir.join(".github/workflows/ci.yml"),
+            format!(
+                "- uses: actions/checkout@{sha} # v7\n\
+                 - uses: actions/checkout@v7\n\
+                 uses: ./.github/workflows/x.yml\n\
+                 - uses: \"owner/quoted@{sha}\"\n\
+                 - uses: docker://alpine:3\n\
+                 - uses: docker://alpine@sha256:abc\n\
+                 - run: echo uses: foo@v1\n"
+            ),
+        )
+        .unwrap();
+
+        let report = run_audit(&dir);
+        let _ = fs::remove_dir_all(&dir);
+
+        let lines: Vec<usize> = report.findings.iter().map(|f| f.line).collect();
+        assert_eq!(lines, [2, 5]);
+        assert_eq!(report.error_count(), 0);
     }
 
     #[test]

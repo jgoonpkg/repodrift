@@ -25,11 +25,12 @@ repodrift /path/to/any/repo
 repodrift --json
 ```
 
-Exits `1` when errors (missing paths or version mismatches) are found; warnings (`tag_behind_head`) exit `0`.
+Exits `1` when errors (missing paths or version mismatches) are found; warnings (`tag_behind_head`, `unpinned_action`) exit `0`.
 
 ## What it checks
 - **Missing paths:** Scans README, contributing, architecture, and docs markdown files (skipping fenced code blocks) and verifies backticked relative paths and filenames exist in the repo.
 - **Version / tag drift:** Compares `Cargo.toml` against an app Info.plist when both exist, and warns when the matching `v<version>` git tag is behind `HEAD`.
+- **Unpinned actions:** Warns when a `uses:` line in `.github/workflows` is not pinned to a commit SHA (or, for `docker://`, a `sha256` digest). Local `./` refs are skipped.
 
 ## GitHub Actions (optional)
 ```yaml
