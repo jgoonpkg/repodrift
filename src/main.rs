@@ -21,6 +21,10 @@ fn main() {
     }
 
     let repo_path = target.unwrap_or_else(|| PathBuf::from("."));
+    if !repo_path.is_dir() {
+        eprintln!("repodrift: not a directory: {}", repo_path.display());
+        std::process::exit(2);
+    }
     let report = audit::run_audit(&repo_path);
 
     if json_out {
