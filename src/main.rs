@@ -17,6 +17,9 @@ fn main() {
             json_out = true;
         } else if target.is_none() && !arg.starts_with('-') {
             target = Some(PathBuf::from(arg));
+        } else {
+            eprintln!("repodrift: unexpected argument: {arg}");
+            std::process::exit(2);
         }
     }
 
