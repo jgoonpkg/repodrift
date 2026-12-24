@@ -108,17 +108,36 @@ pub fn run_audit(repo_root: &Path) -> AuditReport {
             .unwrap_or(doc)
             .to_string_lossy()
             .to_string();
-        let Ok(content) = fs::read_to_string(doc) else {
-            continue;
-        };
-        let mut in_fence = false;
-        for (idx, line) in content.lines().enumerate() {
-            let trimmed = line.trim_start();
-            if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-                in_fence = !in_fence;
+        let content = match fs::read(doc) {
+            Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+            Err(e) => {
+                findings.push(AuditFinding {
+                    severity: Severity::Error,
+                    kind: "unreadable_doc".to_string(),
+                    file: rel_doc.clone(),
+                    line: 1,
+                    reference: rel_doc.clone(),
+                    message: format!("could not be read: {e}"),
+                });
                 continue;
             }
-            if in_fence {
+        };
+        let doc_dir = doc.parent().unwrap_or(&root);
+        let mut fence: Option<&str> = None;
+        for (idx, line) in content.lines().enumerate() {
+            let trimmed = line.trim_start();
+            if let Some(open) = fence {
+                // Only a bare run of the same character, at least as long, closes a fence.
+                let run = fence_run(trimmed);
+                if run.starts_with(open) && trimmed[run.len()..].trim().is_empty() {
+                    fence = None;
+                }
+                continue;
+            }
+            let run = fence_run(trimmed);
+            // Backticks after a backtick run mean inline code, not a fence.
+            if run.len() >= 3 && !(run.starts_with('`') && trimmed[run.len()..].contains('`')) {
+                fence = Some(run);
                 continue;
             }
             for token in extract_backtick_tokens(line) {
@@ -133,7 +152,7 @@ pub fn run_audit(repo_root: &Path) -> AuditReport {
                         .split(':')
                         .next()
                         .unwrap_or(&candidate);
-                    direct || root.join(stripped).exists()
+                    direct || root.join(stripped).exists() || doc_dir.join(stripped).exists()
                 } else {
                     basenames.contains(&candidate) || root.join(&candidate).exists()
                 };
@@ -227,6 +246,14 @@ fn walk_basenames_fallback(dir: &Path, names: &mut HashSet<String>, depth: usize
             walk_basenames_fallback(&p, names, depth + 1);
         }
     }
+}
+
+/// The run of backticks or tildes that starts `line`, or "" if there is none.
+fn fence_run(line: &str) -> &str {
+    let Some(c) = line.chars().next().filter(|c| matches!(c, '`' | '~')) else {
+        return "";
+    };
+    &line[..line.len() - line.trim_start_matches(c).len()]
 }
 
 fn extract_backtick_tokens(line: &str) -> Vec<String> {
@@ -558,6 +585,39 @@ mod tests {
         let lines: Vec<usize> = report.findings.iter().map(|f| f.line).collect();
         assert_eq!(lines, [2, 5]);
         assert_eq!(report.error_count(), 0);
+    }
+
+    /// Audits a repo holding `docs/guide.md` and `docs/img/a.png`; returns the missing paths.
+    fn missing_in_guide(name: &str, guide: &[u8]) -> Vec<String> {
+        let dir = std::env::temp_dir().join(format!("repodrift_{name}_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("docs/img")).unwrap();
+        fs::write(dir.join("docs/img/a.png"), "x").unwrap();
+        fs::write(dir.join("docs/guide.md"), guide).unwrap();
+        let report = run_audit(&dir);
+        let _ = fs::remove_dir_all(&dir);
+        report.findings.into_iter().map(|f| f.reference).collect()
+    }
+
+    #[test]
+    fn test_paths_relative_to_the_doc() {
+        let missing = missing_in_guide("relative", b"`img/a.png` `img/gone.png`\n");
+        assert_eq!(missing, ["img/gone.png"]);
+    }
+
+    #[test]
+    fn test_non_utf8_doc_is_still_checked() {
+        let missing = missing_in_guide("utf8", b"bad \xff byte, `src/gone.rs`\n");
+        assert_eq!(missing, ["src/gone.rs"]);
+    }
+
+    #[test]
+    fn test_nested_and_inline_fences() {
+        let missing = missing_in_guide(
+            "fences",
+            b"````\n```\n`src/a.rs`\n```\n`src/b.rs`\n````\n```inline``` text\n`src/gone.rs`\n",
+        );
+        assert_eq!(missing, ["src/gone.rs"]);
     }
 
     #[test]
